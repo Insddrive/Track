@@ -1,68 +1,360 @@
+
 <!DOCTYPE html>
 <html lang="pa">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MediaPipe ਹੱਥ, ਅੱਖਾਂ ਅਤੇ ਪੂਰਾ ਚਿਹਰਾ ਟਰੈਕਰ</title>
+  <title>MediaPipe ਅੱਖਾਂ, ਝਪਕਣ, ਦਿਸ਼ਾ ਅਤੇ ਦਾੜੀ-ਮੁੱਛਾਂ ਟਰੈਕਰ</title>
   <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card-border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --pink: #ec4899;
+      --red: #ef4444;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
       min-height: 100vh;
+      padding: 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 14px;
-      gap: 12px;
+      gap: 16px;
     }
-    h1 { font-size: 1.25rem; text-align: center; color: #38bdf8; }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    h1 {
+      font-size: clamp(1.2rem, 2.8vw, 1.6rem);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
     .controls {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
       justify-content: center;
+      align-items: center;
     }
+
     button {
-      padding: 10px 20px;
-      font-size: 1rem;
+      padding: 10px 18px;
+      font-size: 0.95rem;
       font-weight: 600;
       border: none;
-      border-radius: 8px;
+      border-radius: 10px;
       cursor: pointer;
-      background: #0ea5e9;
+      background: #0284c7;
       color: #fff;
+      transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease;
     }
-    button:disabled { background: #475569; cursor: not-allowed; }
-    button.stop { background: #ef4444; }
-    .status-bar {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: center;
-      max-width: 720px;
+
+    button:hover:not(:disabled) { background: #0369a1; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    button.stop { background: var(--red); }
+    button.stop:hover:not(:disabled) { background: #dc2626; }
+    button.secondary { background: #1e293b; border: 1px solid #334155; color: var(--text); }
+    button.secondary:hover:not(:disabled) { background: #334155; }
+
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 10px;
       font-size: 0.9rem;
+      text-align: center;
     }
-    .badge {
+
+    .error-banner.visible { display: block; }
+
+    /* ਸੈਕਸ਼ਨ ਕਾਰਡ */
+    .grid-sections {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
       background: #1e293b;
+      color: var(--muted);
+      border: 1px solid #334155;
+      white-space: nowrap;
+    }
+
+    .pill.active-green {
+      background: rgba(34, 197, 94, 0.15);
+      border-color: var(--green);
+      color: #86efac;
+    }
+
+    .pill.active-amber {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: var(--amber);
+      color: #fde68a;
+    }
+
+    /* ਸੈਕਸ਼ਨ 1: ਅੱਖਾਂ ਝਪਕਣ ਦੀ ਕਾਊਂਟਿੰਗ */
+    .blink-display {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .blink-count-num {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: var(--green);
+      line-height: 1;
+    }
+
+    .blink-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .blink-state-box {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .state-indicator {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: #cbd5e1;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .state-indicator.blinking {
+      background: rgba(34, 197, 94, 0.25);
+      color: #86efac;
+      border: 1px solid var(--green);
+    }
+
+    /* ਸੈਕਸ਼ਨ 2: ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ (ਸੱਜੇ, ਖੱਬੇ, ਉੱਪਰ, ਥੱਲੇ) */
+    .gaze-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .gaze-box {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+
+    .gaze-box.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+      transform: translateY(-1px);
+    }
+
+    .gaze-dir {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .gaze-num {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .gaze-live-bar {
+      font-size: 0.88rem;
+      color: #bae6fd;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 8px 12px;
+      text-align: center;
+    }
+
+    /* ਸੈਕਸ਼ਨ 3: ਦਾੜੀ-ਮੁੱਛਾਂ ਅਨੁਕੂਲ ਸੈਟਿੰਗਾਂ */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .toggle-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toggle-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #fde68a;
+    }
+
+    .toggle-desc {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.25s;
+      border-radius: 999px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.25s;
+      border-radius: 50%;
+    }
+
+    .switch input:checked + .slider {
+      background-color: var(--amber);
+    }
+
+    .switch input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    .status-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      background: #0f172a;
       border: 1px solid #334155;
       padding: 6px 12px;
       border-radius: 999px;
-      text-align: center;
+      font-size: 0.85rem;
     }
-    .badge.eye { border-color: #22c55e; color: #86efac; }
-    .badge.expr { border-color: #ec4899; color: #f9a8d4; }
+
+    .badge.expr { border-color: var(--pink); color: #f9a8d4; }
+    .badge.hand { border-color: var(--green); color: #86efac; }
+
+    /* ਕੈਮਰਾ ਸਟੇਜ */
     .stage {
       position: relative;
       width: 100%;
-      max-width: 720px;
       aspect-ratio: 4 / 3;
+      max-height: 540px;
       background: #020617;
       border: 2px solid #334155;
-      border-radius: 12px;
+      border-radius: 14px;
       overflow: hidden;
+      margin: 0 auto;
     }
+
     video, canvas {
       position: absolute;
       inset: 0;
@@ -71,24 +363,115 @@
       object-fit: cover;
       transform: scaleX(-1); /* ਮਿਰਰ ਵਿਊ */
     }
+
+    .stage-overlay-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.95rem;
+      pointer-events: none;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .stage-overlay-hint.hidden { display: none; }
   </style>
 </head>
 <body>
-  <h1>MediaPipe ਹੱਥ, ਅੱਖਾਂ ਅਤੇ ਮੂੰਹ ਟਰੈਕਰ</h1>
+  <div class="container">
+    <header>
+      <h1>MediaPipe ਅੱਖਾਂ, ਦਿਸ਼ਾ ਅਤੇ ਦਾੜੀ-ਮੁੱਛਾਂ ਟਰੈਕਰ</h1>
+      <p class="subtitle">ਅੱਖਾਂ ਝਪਕਣ, ਸੱਜੇ-ਖੱਬੇ-ਉੱਪਰ-ਥੱਲੇ ਦੇਖਣ ਦੀ ਗਿਣਤੀ ਅਤੇ ਦਾੜੀ-ਮੁੱਛਾਂ ਅਨੁਕੂਲ ਫੇਸ ਟਰੈਕਿੰਗ</p>
+    </header>
 
-  <div class="controls">
-    <button id="toggleBtn" disabled>ਮਾਡਲ ਲੋਡ ਹੋ ਰਹੇ ਹਨ...</button>
-  </div>
+    <div class="controls">
+      <button id="toggleBtn" disabled>ਮਾਡਲ ਲੋਡ ਹੋ ਰਹੇ ਹਨ...</button>
+      <button id="resetCountsBtn" class="secondary">ਕਾਊਂਟਿੰਗ ਰੀਸੈੱਟ ਕਰੋ</button>
+    </div>
 
-  <div class="status-bar">
-    <div class="badge" id="handStatus">ਹੱਥ: 0</div>
-    <div class="badge eye" id="eyeStatus">ਅੱਖਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
-    <div class="badge expr" id="exprStatus">ਹਰਕਤਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
-  </div>
+    <div id="errorBanner" class="error-banner" role="alert"></div>
 
-  <div class="stage">
-    <video id="webcam" autoplay playsinline muted></video>
-    <canvas id="overlay"></canvas>
+    <!-- ਅਲੱਗ-ਅਲੱਗ ਸੈਕਸ਼ਨ -->
+    <div class="grid-sections">
+      <!-- ਸੈਕਸ਼ਨ 1: ਅੱਖਾਂ ਝਪਕਣ ਦੀ ਕਾਊਂਟਿੰਗ -->
+      <section class="section-card" aria-label="ਅੱਖਾਂ ਝਪਕਣ ਦੀ ਕਾਊਂਟਿੰਗ">
+        <div class="section-header">
+          <div class="section-title">👁️ ਅੱਖਾਂ ਝਪਕਣ (Blink)</div>
+          <span class="pill" id="blinkRatePill">ਤਿਆਰ</span>
+        </div>
+        <div class="blink-display">
+          <div>
+            <div class="blink-count-num" id="blinkCount">0</div>
+            <div class="blink-label">ਕੁੱਲ ਝਪਕੀਆਂ</div>
+          </div>
+          <div class="blink-state-box">
+            <div class="state-indicator" id="blinkStateText">ਅੱਖਾਂ: ਉਡੀਕ ਵਿੱਚ</div>
+            <div class="blink-label" id="blinkScoreText">ਸਕੋਰ: 0%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ਸੈਕਸ਼ਨ 2: ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ (ਸੱਜੇ, ਖੱਬੇ, ਉੱਪਰ, ਥੱਲੇ) -->
+      <section class="section-card" aria-label="ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ ਕਾਊਂਟਿੰਗ">
+        <div class="section-header">
+          <div class="section-title">🧭 ਦੇਖਣ ਦੀ ਦਿਸ਼ਾ (Gaze)</div>
+          <span class="pill" id="gazeActivePill">ਸਾਹਮਣੇ</span>
+        </div>
+        <div class="gaze-grid">
+          <div class="gaze-box" id="boxLeft">
+            <span class="gaze-dir">⬅️ ਖੱਬੇ</span>
+            <span class="gaze-num" id="countLeft">0</span>
+          </div>
+          <div class="gaze-box" id="boxRight">
+            <span class="gaze-dir">➡️ ਸੱਜੇ</span>
+            <span class="gaze-num" id="countRight">0</span>
+          </div>
+          <div class="gaze-box" id="boxUp">
+            <span class="gaze-dir">⬆️ ਉੱਪਰ</span>
+            <span class="gaze-num" id="countUp">0</span>
+          </div>
+          <div class="gaze-box" id="boxDown">
+            <span class="gaze-dir">⬇️ ਥੱਲੇ</span>
+            <span class="gaze-num" id="countDown">0</span>
+          </div>
+        </div>
+        <div class="gaze-live-bar" id="eyeStatus">ਅੱਖਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
+      </section>
+
+      <!-- ਸੈਕਸ਼ਨ 3: ਦਾੜੀ-ਮੁੱਛਾਂ ਮੋਡ ਅਤੇ ਚਿਹਰੇ/ਹੱਥਾਂ ਦੀਆਂ ਹਰਕਤਾਂ -->
+      <section class="section-card" aria-label="ਦਾੜੀ-ਮੁੱਛਾਂ ਅਤੇ ਹਰਕਤਾਂ">
+        <div class="section-header">
+          <div class="section-title">🧔 ਦਾੜੀ-ਮੁੱਛਾਂ ਤੇ ਹਰਕਤਾਂ</div>
+          <span class="pill active-amber" id="faceLockPill">ਚਿਹਰਾ: ਉਡੀਕ</span>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <span class="toggle-title">ਦਾੜੀ-ਮੁੱਛਾਂ ਅਨੁਕੂਲ ਮੋਡ</span>
+            <span class="toggle-desc">ਦਾੜੀ-ਮੁੱਛਾਂ ਕਾਰਨ ਢੱਕੇ ਜਬਾੜੇ/ਬੁੱਲ੍ਹਾਂ ਲਈ ਖ਼ਾਸ ਕੈਲੀਬ੍ਰੇਸ਼ਨ ਅਤੇ ਸਮੂਦ ਟਰੈਕਿੰਗ</span>
+          </div>
+          <label class="switch" title="ਦਾੜੀ-ਮੁੱਛਾਂ ਮੋਡ ਚਾਲੂ/ਬੰਦ ਕਰੋ">
+            <input type="checkbox" id="beardModeToggle" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="status-badges">
+          <div class="badge hand" id="handStatus">ਹੱਥ: 0</div>
+          <div class="badge expr" id="exprStatus">ਹਰਕਤਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ਕੈਮਰਾ ਅਤੇ 3D ਜਾਲ ਸਟੇਜ -->
+    <div class="stage">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="stage-overlay-hint" id="stageHint">
+        ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਉੱਪਰ "ਕੈਮਰਾ ਚਾਲੂ ਕਰੋ" ਬਟਨ ਦਬਾਓ
+      </div>
+    </div>
   </div>
 
   <script type="module">
@@ -103,9 +486,32 @@
     const canvas = document.getElementById("overlay");
     const ctx = canvas.getContext("2d");
     const toggleBtn = document.getElementById("toggleBtn");
+    const resetCountsBtn = document.getElementById("resetCountsBtn");
+    const errorBanner = document.getElementById("errorBanner");
+    const stageHint = document.getElementById("stageHint");
+
     const handStatus = document.getElementById("handStatus");
     const eyeStatus = document.getElementById("eyeStatus");
     const exprStatus = document.getElementById("exprStatus");
+    const faceLockPill = document.getElementById("faceLockPill");
+
+    const blinkCountEl = document.getElementById("blinkCount");
+    const blinkStateText = document.getElementById("blinkStateText");
+    const blinkScoreText = document.getElementById("blinkScoreText");
+    const blinkRatePill = document.getElementById("blinkRatePill");
+
+    const gazeActivePill = document.getElementById("gazeActivePill");
+    const countLeftEl = document.getElementById("countLeft");
+    const countRightEl = document.getElementById("countRight");
+    const countUpEl = document.getElementById("countUp");
+    const countDownEl = document.getElementById("countDown");
+
+    const boxLeft = document.getElementById("boxLeft");
+    const boxRight = document.getElementById("boxRight");
+    const boxUp = document.getElementById("boxUp");
+    const boxDown = document.getElementById("boxDown");
+
+    const beardModeToggle = document.getElementById("beardModeToggle");
 
     let handLandmarker = null;
     let faceLandmarker = null;
@@ -113,6 +519,55 @@
     let stream = null;
     let running = false;
     let lastVideoTime = -1;
+
+    // ਕਾਊਂਟਰ ਅਤੇ ਸਟੇਟ
+    let blinkCount = 0;
+    let isBlinking = false;
+    let lastBlinkTime = 0;
+
+    const gazeCounts = { left: 0, right: 0, up: 0, down: 0 };
+    let confirmedGaze = "center";
+    let pendingGaze = "center";
+    let pendingGazeFrames = 0;
+
+    // ਦਾੜੀ-ਮੁੱਛਾਂ ਮੋਡ ਲਈ ਸਮੂਦ ਬਲੈਂਡਸ਼ੇਪ ਸਕੋਰ (EMA)
+    const smoothedScores = {};
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add("visible");
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.classList.remove("visible");
+    }
+
+    function resetAllCounters() {
+      blinkCount = 0;
+      isBlinking = false;
+      gazeCounts.left = 0;
+      gazeCounts.right = 0;
+      gazeCounts.up = 0;
+      gazeCounts.down = 0;
+      confirmedGaze = "center";
+      pendingGaze = "center";
+      pendingGazeFrames = 0;
+
+      blinkCountEl.textContent = "0";
+      countLeftEl.textContent = "0";
+      countRightEl.textContent = "0";
+      countUpEl.textContent = "0";
+      countDownEl.textContent = "0";
+      highlightGazeBox("center");
+    }
+
+    function highlightGazeBox(dir) {
+      boxLeft.classList.toggle("active", dir === "left");
+      boxRight.classList.toggle("active", dir === "right");
+      boxUp.classList.toggle("active", dir === "up");
+      boxDown.classList.toggle("active", dir === "down");
+    }
 
     async function initModels() {
       try {
@@ -130,6 +585,7 @@
           numHands: 2
         });
 
+        // ਦਾੜੀ-ਮੁੱਛਾਂ ਹੋਣ 'ਤੇ ਚਿਹਰਾ ਲੌਕ ਬਣਾਈ ਰੱਖਣ ਲਈ ਘੱਟ confidence threshold (0.35)
         faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath:
@@ -138,6 +594,9 @@
           },
           runningMode: "VIDEO",
           numFaces: 1,
+          minFaceDetectionConfidence: 0.35,
+          minFacePresenceConfidence: 0.35,
+          minTrackingConfidence: 0.35,
           outputFaceBlendshapes: true
         });
 
@@ -147,10 +606,12 @@
       } catch (err) {
         console.error(err);
         toggleBtn.textContent = "ਮਾਡਲ ਲੋਡ ਕਰਨ ਵਿੱਚ ਗਲਤੀ";
+        showError("ਮਾਡਲ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ। ਕਿਰਪਾ ਕਰਕੇ ਇੰਟਰਨੈੱਟ ਕੁਨੈਕਸ਼ਨ ਚੈੱਕ ਕਰੋ ਅਤੇ ਪੇਜ ਰੀਲੋਡ ਕਰੋ।");
       }
     }
 
     async function startCamera() {
+      clearError();
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { width: 1280, height: 720, facingMode: "user" },
@@ -159,12 +620,15 @@
         video.srcObject = stream;
         video.onloadeddata = () => {
           running = true;
+          stageHint.classList.add("hidden");
           toggleBtn.textContent = "ਕੈਮਰਾ ਬੰਦ ਕਰੋ";
           toggleBtn.classList.add("stop");
+          blinkRatePill.textContent = "ਲਾਈਵ";
+          blinkRatePill.classList.add("active-green");
           predictLoop();
         };
       } catch (err) {
-        alert("ਕੈਮਰਾ ਚਾਲੂ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ HTTPS ਜਾਂ localhost 'ਤੇ ਚਲਾਓ ਅਤੇ ਕੈਮਰੇ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ।");
+        showError("ਕੈਮਰਾ ਚਾਲੂ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ HTTPS ਜਾਂ localhost 'ਤੇ ਚਲਾਓ ਅਤੇ ਕੈਮਰੇ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ।");
       }
     }
 
@@ -176,55 +640,152 @@
       }
       video.srcObject = null;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stageHint.classList.remove("hidden");
       toggleBtn.textContent = "ਕੈਮਰਾ ਚਾਲੂ ਕਰੋ";
       toggleBtn.classList.remove("stop");
+      blinkRatePill.textContent = "ਬੰਦ";
+      blinkRatePill.classList.remove("active-green");
+      faceLockPill.textContent = "ਚਿਹਰਾ: ਬੰਦ";
+      faceLockPill.classList.remove("active-green");
       handStatus.textContent = "ਹੱਥ: 0";
       eyeStatus.textContent = "ਅੱਖਾਂ: ਬੰਦ";
       exprStatus.textContent = "ਹਰਕਤਾਂ: ਬੰਦ";
+      blinkStateText.textContent = "ਅੱਖਾਂ: ਬੰਦ";
+      blinkStateText.classList.remove("blinking");
+      gazeActivePill.textContent = "ਬੰਦ";
+      highlightGazeBox("center");
     }
 
     function analyzeExpressions(categories) {
+      const beardMode = beardModeToggle.checked;
+      const alphaEye = 0.65;
+      const alphaMouth = beardMode ? 0.42 : 0.7;
+
       const s = {};
       for (const item of categories) {
-        s[item.categoryName] = item.score;
+        const name = item.categoryName;
+        const isEye = name.startsWith("eye");
+        const alpha = isEye ? alphaEye : alphaMouth;
+        const prev = smoothedScores[name] ?? item.score;
+        const val = alpha * item.score + (1 - alpha) * prev;
+        smoothedScores[name] = val;
+        s[name] = val;
       }
 
-      // ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ ਅਤੇ ਝਪਕਣਾ
-      const blink = ((s.eyeBlinkLeft || 0) + (s.eyeBlinkRight || 0)) / 2;
+      // 1. ਅੱਖਾਂ ਝਪਕਣ ਦੀ ਕਾਊਂਟਿੰਗ (Hysteresis + Debounce)
+      const blinkScore = ((s.eyeBlinkLeft || 0) + (s.eyeBlinkRight || 0)) / 2;
+      blinkScoreText.textContent = `ਸਕੋਰ: ${Math.round(blinkScore * 100)}%`;
+
+      const now = performance.now();
+      if (!isBlinking && blinkScore > 0.48 && now - lastBlinkTime > 130) {
+        isBlinking = true;
+        lastBlinkTime = now;
+        blinkCount += 1;
+        blinkCountEl.textContent = String(blinkCount);
+      } else if (isBlinking && blinkScore < 0.26) {
+        isBlinking = false;
+      }
+
+      if (isBlinking || blinkScore > 0.45) {
+        blinkStateText.textContent = "ਅੱਖਾਂ: ਝਪਕੀਆਂ (ਬੰਦ)";
+        blinkStateText.classList.add("blinking");
+      } else {
+        blinkStateText.textContent = "ਅੱਖਾਂ: ਖੁੱਲ੍ਹੀਆਂ";
+        blinkStateText.classList.remove("blinking");
+      }
+
+      // 2. ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ (ਸੱਜੇ, ਖੱਬੇ, ਉੱਪਰ, ਥੱਲੇ) ਅਤੇ ਕਾਊਂਟਿੰਗ
       const lookLeft = ((s.eyeLookOutLeft || 0) + (s.eyeLookInRight || 0)) / 2;
       const lookRight = ((s.eyeLookInLeft || 0) + (s.eyeLookOutRight || 0)) / 2;
       const lookUp = ((s.eyeLookUpLeft || 0) + (s.eyeLookUpRight || 0)) / 2;
       const lookDown = ((s.eyeLookDownLeft || 0) + (s.eyeLookDownRight || 0)) / 2;
 
-      if (blink > 0.45) {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਬੰਦ / ਝਪਕੀਆਂ";
-      } else if (lookLeft > 0.35 && lookLeft > lookRight) {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਖੱਬੇ ਦੇਖ ਰਹੇ ਹੋ";
-      } else if (lookRight > 0.35 && lookRight > lookLeft) {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਸੱਜੇ ਦੇਖ ਰਹੇ ਹੋ";
-      } else if (lookUp > 0.35) {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਉੱਪਰ ਦੇਖ ਰਹੇ ਹੋ";
-      } else if (lookDown > 0.35) {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਹੇਠਾਂ ਦੇਖ ਰਹੇ ਹੋ";
+      let rawGaze = "center";
+      if (blinkScore <= 0.45) {
+        const candidates = [
+          { dir: "left", score: lookLeft, thresh: 0.34 },
+          { dir: "right", score: lookRight, thresh: 0.34 },
+          { dir: "up", score: lookUp, thresh: 0.34 },
+          { dir: "down", score: lookDown, thresh: 0.38 }
+        ];
+        candidates.sort((a, b) => b.score - a.score);
+        if (candidates[0].score > candidates[0].thresh) {
+          rawGaze = candidates[0].dir;
+        }
       } else {
-        eyeStatus.textContent = "ਅੱਖਾਂ: ਸਾਹਮਣੇ ਦੇਖ ਰਹੇ ਹੋ";
+        rawGaze = "blink";
       }
 
-      // ਮੂੰਹ ਅਤੇ ਚਿਹਰੇ ਦੀਆਂ ਇਕੱਲੀ-ਇਕੱਲੀ ਹਰਕਤਾਂ
+      if (rawGaze !== "blink") {
+        if (rawGaze === pendingGaze) {
+          pendingGazeFrames += 1;
+        } else {
+          pendingGaze = rawGaze;
+          pendingGazeFrames = 1;
+        }
+
+        // 2 ਲਗਾਤਾਰ ਫਰੇਮਾਂ ਬਾਅਦ ਪੱਕੀ ਦਿਸ਼ਾ ਮੰਨੋ ਤਾਂ ਜੋ ਝਟਕੇ ਨਾਲ ਗਲਤ ਗਿਣਤੀ ਨਾ ਹੋਵੇ
+        if (pendingGazeFrames >= 2 && pendingGaze !== confirmedGaze) {
+          confirmedGaze = pendingGaze;
+          if (confirmedGaze !== "center") {
+            gazeCounts[confirmedGaze] += 1;
+            if (confirmedGaze === "left") countLeftEl.textContent = String(gazeCounts.left);
+            if (confirmedGaze === "right") countRightEl.textContent = String(gazeCounts.right);
+            if (confirmedGaze === "up") countUpEl.textContent = String(gazeCounts.up);
+            if (confirmedGaze === "down") countDownEl.textContent = String(gazeCounts.down);
+          }
+        }
+      }
+
+      if (blinkScore > 0.45) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਬੰਦ / ਝਪਕੀਆਂ";
+        gazeActivePill.textContent = "ਝਪਕੀਆਂ";
+        highlightGazeBox("center");
+      } else if (confirmedGaze === "left") {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਖੱਬੇ ਦੇਖ ਰਹੇ ਹੋ";
+        gazeActivePill.textContent = "ਖੱਬੇ";
+        highlightGazeBox("left");
+      } else if (confirmedGaze === "right") {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਸੱਜੇ ਦੇਖ ਰਹੇ ਹੋ";
+        gazeActivePill.textContent = "ਸੱਜੇ";
+        highlightGazeBox("right");
+      } else if (confirmedGaze === "up") {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਉੱਪਰ ਦੇਖ ਰਹੇ ਹੋ";
+        gazeActivePill.textContent = "ਉੱਪਰ";
+        highlightGazeBox("up");
+      } else if (confirmedGaze === "down") {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਥੱਲੇ ਦੇਖ ਰਹੇ ਹੋ";
+        gazeActivePill.textContent = "ਥੱਲੇ";
+        highlightGazeBox("down");
+      } else {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਸਾਹਮਣੇ ਦੇਖ ਰਹੇ ਹੋ";
+        gazeActivePill.textContent = "ਸਾਹਮਣੇ";
+        highlightGazeBox("center");
+      }
+
+      // 3. ਮੂੰਹ ਅਤੇ ਚਿਹਰੇ ਦੀਆਂ ਹਰਕਤਾਂ (ਦਾੜੀ-ਮੁੱਛਾਂ ਮੋਡ ਲਈ ਅਨੁਕੂਲ ਥ੍ਰੈਸ਼ੋਲਡ)
+      const jawOpenT = beardMode ? 0.18 : 0.25;
+      const smileT = beardMode ? 0.22 : 0.30;
+      const puckerT = beardMode ? 0.26 : 0.35;
+      const funnelT = beardMode ? 0.22 : 0.30;
+      const frownT = beardMode ? 0.22 : 0.30;
+      const jawSideT = beardMode ? 0.18 : 0.25;
+      const pressT = beardMode ? 0.22 : 0.30;
+
       const moves = [];
-      if ((s.jawOpen || 0) > 0.25) moves.push("ਮੂੰਹ ਖੁੱਲ੍ਹਾ");
-      if (((s.mouthSmileLeft || 0) + (s.mouthSmileRight || 0)) / 2 > 0.30) moves.push("ਮੁਸਕਰਾਹਟ");
-      if ((s.mouthPucker || 0) > 0.35) moves.push("ਬੁੱਲ੍ਹ ਗੋਲ");
-      if ((s.mouthFunnel || 0) > 0.30) moves.push("ਮੂੰਹ 'O' ਆਕਾਰ");
+      if ((s.jawOpen || 0) > jawOpenT) moves.push("ਮੂੰਹ ਖੁੱਲ੍ਹਾ");
+      if (((s.mouthSmileLeft || 0) + (s.mouthSmileRight || 0)) / 2 > smileT) moves.push("ਮੁਸਕਰਾਹਟ");
+      if ((s.mouthPucker || 0) > puckerT) moves.push("ਬੁੱਲ੍ਹ ਗੋਲ");
+      if ((s.mouthFunnel || 0) > funnelT) moves.push("ਮੂੰਹ 'O' ਆਕਾਰ");
       if ((s.cheekPuff || 0) > 0.25) moves.push("ਗੱਲ੍ਹਾਂ ਫੁੱਲ੍ਹੀਆਂ");
-      if (((s.mouthFrownLeft || 0) + (s.mouthFrownRight || 0)) / 2 > 0.30) moves.push("ਬੁੱਲ੍ਹ ਹੇਠਾਂ");
+      if (((s.mouthFrownLeft || 0) + (s.mouthFrownRight || 0)) / 2 > frownT) moves.push("ਬੁੱਲ੍ਹ ਹੇਠਾਂ");
       if ((s.browInnerUp || 0) > 0.35 || ((s.browOuterUpLeft || 0) + (s.browOuterUpRight || 0)) / 2 > 0.35) moves.push("ਭਰਵੱਟੇ ਉੱਪਰ");
       if (((s.browDownLeft || 0) + (s.browDownRight || 0)) / 2 > 0.35) moves.push("ਤਿਉੜੀ");
-      if ((s.jawLeft || 0) > 0.25) moves.push("ਜਬਾੜਾ ਖੱਬੇ");
-      if ((s.jawRight || 0) > 0.25) moves.push("ਜਬਾੜਾ ਸੱਜੇ");
+      if ((s.jawLeft || 0) > jawSideT) moves.push("ਜਬਾੜਾ ਖੱਬੇ");
+      if ((s.jawRight || 0) > jawSideT) moves.push("ਜਬਾੜਾ ਸੱਜੇ");
       if (((s.noseSneerLeft || 0) + (s.noseSneerRight || 0)) / 2 > 0.30) moves.push("ਨੱਕ ਸੁੰਘੜਿਆ");
-      if ((s.tongueOut || 0) > 0.30) moves.push("ਜੀਭ ਬਾਹਰ");
-      if (((s.mouthPressLeft || 0) + (s.mouthPressRight || 0)) / 2 > 0.30) moves.push("ਬੁੱਲ੍ਹ ਦੱਬੇ");
+      if ((s.tongueOut || 0) > 0.26) moves.push("ਜੀਭ ਬਾਹਰ");
+      if (((s.mouthPressLeft || 0) + (s.mouthPressRight || 0)) / 2 > pressT) moves.push("ਬੁੱਲ੍ਹ ਦੱਬੇ");
 
       exprStatus.textContent = "ਹਰਕਤਾਂ: " + (moves.length ? moves.join(" • ") : "ਸਾਧਾਰਨ (ਸ਼ਾਂਤ)");
     }
@@ -266,14 +827,14 @@
           const faces = faceResult.faceLandmarks || [];
           if (faces.length > 0) {
             const face = faces[0];
+            faceLockPill.textContent = beardModeToggle.checked ? "ਚਿਹਰਾ ਲੌਕ (ਦਾੜੀ-ਮੁੱਛਾਂ)" : "ਚਿਹਰਾ ਲੌਕ";
+            faceLockPill.classList.add("active-green");
 
-            // ਪੂਰੇ ਚਿਹਰੇ (ਗੱਲ੍ਹਾਂ, ਨੱਕ, ਮੱਥਾ, ਜਬਾੜਾ) ਦਾ 3D ਜਾਲ
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_TESSELATION, {
-              color: "rgba(148, 163, 184, 0.35)",
-              lineWidth: 0.8
+              color: "rgba(148, 163, 184, 0.30)",
+              lineWidth: 0.7
             });
 
-            // ਭਰਵੱਟੇ (Eyebrows)
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW, {
               color: "#facc15",
               lineWidth: 2
@@ -283,17 +844,15 @@
               lineWidth: 2
             });
 
-            // ਅੱਖਾਂ (Eyes)
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, {
               color: "#38bdf8",
-              lineWidth: 1.8
+              lineWidth: 2
             });
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, {
               color: "#38bdf8",
-              lineWidth: 1.8
+              lineWidth: 2
             });
 
-            // ਅੱਖਾਂ ਦੀਆਂ ਪੁਤਲੀਆਂ (Iris)
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS, {
               color: "#22c55e",
               lineWidth: 2
@@ -303,7 +862,6 @@
               lineWidth: 2
             });
 
-            // ਪੁਤਲੀ ਦੇ ਕੇਂਦਰ (468, 473) 'ਤੇ ਹਰਾ ਬਿੰਦੂ
             for (const idx of [468, 473]) {
               const p = face[idx];
               if (p) {
@@ -314,18 +872,21 @@
               }
             }
 
-            // ਬੁੱਲ੍ਹ (Lips)
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LIPS, {
               color: "#ec4899",
-              lineWidth: 2.5
+              lineWidth: 2.2
             });
 
             if (faceResult.faceBlendshapes && faceResult.faceBlendshapes.length > 0) {
               analyzeExpressions(faceResult.faceBlendshapes[0].categories);
             }
           } else {
+            faceLockPill.textContent = "ਚਿਹਰਾ ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
+            faceLockPill.classList.remove("active-green");
             eyeStatus.textContent = "ਅੱਖਾਂ: ਚਿਹਰਾ ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
             exprStatus.textContent = "ਹਰਕਤਾਂ: ਚਿਹਰਾ ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
+            gazeActivePill.textContent = "ਉਡੀਕ";
+            highlightGazeBox("center");
           }
         }
       }
@@ -337,6 +898,8 @@
       if (running) stopCamera();
       else startCamera();
     });
+
+    resetCountsBtn.addEventListener("click", resetAllCounters);
 
     initModels();
   </script>
