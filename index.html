@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MediaPipe ਹੱਥ ਅਤੇ ਮੂੰਹ ਟਰੈਕਰ</title>
+  <title>MediaPipe ਹੱਥ, ਅੱਖਾਂ ਅਤੇ ਪੂਰਾ ਚਿਹਰਾ ਟਰੈਕਰ</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -14,16 +14,15 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 16px;
-      gap: 14px;
+      padding: 14px;
+      gap: 12px;
     }
-    h1 { font-size: 1.35rem; text-align: center; color: #38bdf8; }
+    h1 { font-size: 1.25rem; text-align: center; color: #38bdf8; }
     .controls {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
       justify-content: center;
-      align-items: center;
     }
     button {
       padding: 10px 20px;
@@ -34,23 +33,26 @@
       cursor: pointer;
       background: #0ea5e9;
       color: #fff;
-      transition: background 0.2s;
     }
     button:disabled { background: #475569; cursor: not-allowed; }
     button.stop { background: #ef4444; }
     .status-bar {
       display: flex;
-      gap: 12px;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: center;
-      font-size: 0.95rem;
+      max-width: 720px;
+      font-size: 0.9rem;
     }
     .badge {
       background: #1e293b;
       border: 1px solid #334155;
       padding: 6px 12px;
       border-radius: 999px;
+      text-align: center;
     }
+    .badge.eye { border-color: #22c55e; color: #86efac; }
+    .badge.expr { border-color: #ec4899; color: #f9a8d4; }
     .stage {
       position: relative;
       width: 100%;
@@ -72,7 +74,7 @@
   </style>
 </head>
 <body>
-  <h1>MediaPipe ਹੱਥਾਂ ਦੇ ਜੋੜ ਅਤੇ ਮੂੰਹ ਟਰੈਕਰ</h1>
+  <h1>MediaPipe ਹੱਥ, ਅੱਖਾਂ ਅਤੇ ਮੂੰਹ ਟਰੈਕਰ</h1>
 
   <div class="controls">
     <button id="toggleBtn" disabled>ਮਾਡਲ ਲੋਡ ਹੋ ਰਹੇ ਹਨ...</button>
@@ -80,7 +82,8 @@
 
   <div class="status-bar">
     <div class="badge" id="handStatus">ਹੱਥ: 0</div>
-    <div class="badge" id="mouthStatus">ਮੂੰਹ: ਉਡੀਕ ਵਿੱਚ...</div>
+    <div class="badge eye" id="eyeStatus">ਅੱਖਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
+    <div class="badge expr" id="exprStatus">ਹਰਕਤਾਂ: ਉਡੀਕ ਵਿੱਚ...</div>
   </div>
 
   <div class="stage">
@@ -101,7 +104,8 @@
     const ctx = canvas.getContext("2d");
     const toggleBtn = document.getElementById("toggleBtn");
     const handStatus = document.getElementById("handStatus");
-    const mouthStatus = document.getElementById("mouthStatus");
+    const eyeStatus = document.getElementById("eyeStatus");
+    const exprStatus = document.getElementById("exprStatus");
 
     let handLandmarker = null;
     let faceLandmarker = null;
@@ -133,7 +137,8 @@
             delegate: "GPU"
           },
           runningMode: "VIDEO",
-          numFaces: 1
+          numFaces: 1,
+          outputFaceBlendshapes: true
         });
 
         drawingUtils = new DrawingUtils(ctx);
@@ -174,7 +179,54 @@
       toggleBtn.textContent = "ਕੈਮਰਾ ਚਾਲੂ ਕਰੋ";
       toggleBtn.classList.remove("stop");
       handStatus.textContent = "ਹੱਥ: 0";
-      mouthStatus.textContent = "ਮੂੰਹ: ਬੰਦ";
+      eyeStatus.textContent = "ਅੱਖਾਂ: ਬੰਦ";
+      exprStatus.textContent = "ਹਰਕਤਾਂ: ਬੰਦ";
+    }
+
+    function analyzeExpressions(categories) {
+      const s = {};
+      for (const item of categories) {
+        s[item.categoryName] = item.score;
+      }
+
+      // ਅੱਖਾਂ ਦੀ ਦਿਸ਼ਾ ਅਤੇ ਝਪਕਣਾ
+      const blink = ((s.eyeBlinkLeft || 0) + (s.eyeBlinkRight || 0)) / 2;
+      const lookLeft = ((s.eyeLookOutLeft || 0) + (s.eyeLookInRight || 0)) / 2;
+      const lookRight = ((s.eyeLookInLeft || 0) + (s.eyeLookOutRight || 0)) / 2;
+      const lookUp = ((s.eyeLookUpLeft || 0) + (s.eyeLookUpRight || 0)) / 2;
+      const lookDown = ((s.eyeLookDownLeft || 0) + (s.eyeLookDownRight || 0)) / 2;
+
+      if (blink > 0.45) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਬੰਦ / ਝਪਕੀਆਂ";
+      } else if (lookLeft > 0.35 && lookLeft > lookRight) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਖੱਬੇ ਦੇਖ ਰਹੇ ਹੋ";
+      } else if (lookRight > 0.35 && lookRight > lookLeft) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਸੱਜੇ ਦੇਖ ਰਹੇ ਹੋ";
+      } else if (lookUp > 0.35) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਉੱਪਰ ਦੇਖ ਰਹੇ ਹੋ";
+      } else if (lookDown > 0.35) {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਹੇਠਾਂ ਦੇਖ ਰਹੇ ਹੋ";
+      } else {
+        eyeStatus.textContent = "ਅੱਖਾਂ: ਸਾਹਮਣੇ ਦੇਖ ਰਹੇ ਹੋ";
+      }
+
+      // ਮੂੰਹ ਅਤੇ ਚਿਹਰੇ ਦੀਆਂ ਇਕੱਲੀ-ਇਕੱਲੀ ਹਰਕਤਾਂ
+      const moves = [];
+      if ((s.jawOpen || 0) > 0.25) moves.push("ਮੂੰਹ ਖੁੱਲ੍ਹਾ");
+      if (((s.mouthSmileLeft || 0) + (s.mouthSmileRight || 0)) / 2 > 0.30) moves.push("ਮੁਸਕਰਾਹਟ");
+      if ((s.mouthPucker || 0) > 0.35) moves.push("ਬੁੱਲ੍ਹ ਗੋਲ");
+      if ((s.mouthFunnel || 0) > 0.30) moves.push("ਮੂੰਹ 'O' ਆਕਾਰ");
+      if ((s.cheekPuff || 0) > 0.25) moves.push("ਗੱਲ੍ਹਾਂ ਫੁੱਲ੍ਹੀਆਂ");
+      if (((s.mouthFrownLeft || 0) + (s.mouthFrownRight || 0)) / 2 > 0.30) moves.push("ਬੁੱਲ੍ਹ ਹੇਠਾਂ");
+      if ((s.browInnerUp || 0) > 0.35 || ((s.browOuterUpLeft || 0) + (s.browOuterUpRight || 0)) / 2 > 0.35) moves.push("ਭਰਵੱਟੇ ਉੱਪਰ");
+      if (((s.browDownLeft || 0) + (s.browDownRight || 0)) / 2 > 0.35) moves.push("ਤਿਉੜੀ");
+      if ((s.jawLeft || 0) > 0.25) moves.push("ਜਬਾੜਾ ਖੱਬੇ");
+      if ((s.jawRight || 0) > 0.25) moves.push("ਜਬਾੜਾ ਸੱਜੇ");
+      if (((s.noseSneerLeft || 0) + (s.noseSneerRight || 0)) / 2 > 0.30) moves.push("ਨੱਕ ਸੁੰਘੜਿਆ");
+      if ((s.tongueOut || 0) > 0.30) moves.push("ਜੀਭ ਬਾਹਰ");
+      if (((s.mouthPressLeft || 0) + (s.mouthPressRight || 0)) / 2 > 0.30) moves.push("ਬੁੱਲ੍ਹ ਦੱਬੇ");
+
+      exprStatus.textContent = "ਹਰਕਤਾਂ: " + (moves.length ? moves.join(" • ") : "ਸਾਧਾਰਨ (ਸ਼ਾਂਤ)");
     }
 
     function predictLoop() {
@@ -195,7 +247,7 @@
 
           ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-          // 1. ਹੱਥਾਂ ਦੇ ਜੋੜ ਪੁਆਇੰਟ (21 landmarks ਪ੍ਰਤੀ ਹੱਥ)
+          // 1. ਹੱਥਾਂ ਦੇ ਜੋੜ ਪੁਆਇੰਟ
           const hands = handResult.landmarks || [];
           handStatus.textContent = `ਹੱਥ: ${hands.length}`;
           for (const landmarks of hands) {
@@ -210,43 +262,70 @@
             });
           }
 
-          // 2. ਚਿਹਰਾ ਅਤੇ ਮੂੰਹ/ਬੁੱਲ੍ਹ (Face & Mouth Landmarks)
+          // 2. ਪੂਰਾ ਚਿਹਰਾ (478 ਪੁਆਇੰਟ ਜਾਲ), ਭਰਵੱਟੇ, ਅੱਖਾਂ, ਪੁਤਲੀਆਂ ਅਤੇ ਬੁੱਲ੍ਹ
           const faces = faceResult.faceLandmarks || [];
           if (faces.length > 0) {
             const face = faces[0];
 
-            // ਚਿਹਰੇ ਦਾ ਬਾਹਰੀ ਘੇਰਾ ਅਤੇ ਅੱਖਾਂ (ਹਲਕਾ ਰੰਗ)
-            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_FACE_OVAL, {
-              color: "rgba(56, 189, 248, 0.5)",
-              lineWidth: 1.5
-            });
-            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, {
-              color: "rgba(56, 189, 248, 0.7)",
-              lineWidth: 1.5
-            });
-            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, {
-              color: "rgba(56, 189, 248, 0.7)",
-              lineWidth: 1.5
+            // ਪੂਰੇ ਚਿਹਰੇ (ਗੱਲ੍ਹਾਂ, ਨੱਕ, ਮੱਥਾ, ਜਬਾੜਾ) ਦਾ 3D ਜਾਲ
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_TESSELATION, {
+              color: "rgba(148, 163, 184, 0.35)",
+              lineWidth: 0.8
             });
 
-            // ਬੁੱਲ੍ਹਾਂ ਅਤੇ ਮੂੰਹ ਨੂੰ ਗੂੜ੍ਹੇ ਰੰਗ ਵਿੱਚ ਦਿਖਾਉਣਾ
+            // ਭਰਵੱਟੇ (Eyebrows)
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW, {
+              color: "#facc15",
+              lineWidth: 2
+            });
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW, {
+              color: "#facc15",
+              lineWidth: 2
+            });
+
+            // ਅੱਖਾਂ (Eyes)
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, {
+              color: "#38bdf8",
+              lineWidth: 1.8
+            });
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, {
+              color: "#38bdf8",
+              lineWidth: 1.8
+            });
+
+            // ਅੱਖਾਂ ਦੀਆਂ ਪੁਤਲੀਆਂ (Iris)
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS, {
+              color: "#22c55e",
+              lineWidth: 2
+            });
+            drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_RIGHT_IRIS, {
+              color: "#22c55e",
+              lineWidth: 2
+            });
+
+            // ਪੁਤਲੀ ਦੇ ਕੇਂਦਰ (468, 473) 'ਤੇ ਹਰਾ ਬਿੰਦੂ
+            for (const idx of [468, 473]) {
+              const p = face[idx];
+              if (p) {
+                ctx.beginPath();
+                ctx.arc(p.x * canvas.width, p.y * canvas.height, 3, 0, Math.PI * 2);
+                ctx.fillStyle = "#4ade80";
+                ctx.fill();
+              }
+            }
+
+            // ਬੁੱਲ੍ਹ (Lips)
             drawingUtils.drawConnectors(face, FaceLandmarker.FACE_LANDMARKS_LIPS, {
               color: "#ec4899",
               lineWidth: 2.5
             });
 
-            // ਮੂੰਹ ਖੁੱਲ੍ਹਾ ਹੈ ਜਾਂ ਬੰਦ (ਉੱਪਰਲਾ ਬੁੱਲ੍ਹ: 13, ਹੇਠਲਾ ਬੁੱਲ੍ਹ: 14)
-            const upperLip = face[13];
-            const lowerLip = face[14];
-            const forehead = face[10];
-            const chin = face[152];
-            const mouthGap = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
-            const faceHeight = Math.hypot(forehead.x - chin.x, forehead.y - chin.y) || 1;
-            const isOpen = (mouthGap / faceHeight) > 0.06;
-
-            mouthStatus.textContent = isOpen ? "ਮੂੰਹ: ਖੁੱਲ੍ਹਾ ਹੈ" : "ਮੂੰਹ: ਬੰਦ ਹੈ";
+            if (faceResult.faceBlendshapes && faceResult.faceBlendshapes.length > 0) {
+              analyzeExpressions(faceResult.faceBlendshapes[0].categories);
+            }
           } else {
-            mouthStatus.textContent = "ਮੂੰਹ: ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
+            eyeStatus.textContent = "ਅੱਖਾਂ: ਚਿਹਰਾ ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
+            exprStatus.textContent = "ਹਰਕਤਾਂ: ਚਿਹਰਾ ਨਹੀਂ ਦਿਖ ਰਿਹਾ";
           }
         }
       }
